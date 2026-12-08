@@ -1,5 +1,5 @@
 const CONFIG = {
-  SPREADSHEET_ID: '1Y-f3xSzwrV2ycBnzThlrtgcOcHD2Z4iqLKqqTyVFejM',
+  SPREADSHEET_ID: '1CB0D_5sjWia0OvT-Cxeb4hA5ylM0hdNO5Cv6Zh_BZZs',
 
   SESSION_SECONDS: 1800,
 
