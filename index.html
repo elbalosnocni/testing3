@@ -565,13 +565,28 @@ th {
 }
 
 @media print {
+    @page { size: A4 portrait; margin: 8mm; }
     .no-print, .header, #employeeLogoutButton, #adminLogoutButton,
     #employeeEmailStatus, #changeEmployeeEmailForm, #verifyChangeEmployeeEmailForm { display: none !important; }
-    body { background: #fff !important; }
-    .card { box-shadow: none !important; border: 0 !important; }
-    .container { max-width: 100% !important; padding: 0 !important; }
-    .payroll-grid { break-inside: avoid; }
+    html, body { background: #fff !important; font-size: 11px !important; }
+    .main { padding: 0 !important; }
+    .container { max-width: 100% !important; padding: 0 !important; margin: 0 !important; }
+    .card { box-shadow: none !important; border: 0 !important; padding: 0 !important; margin: 0 !important; }
     .print-only { display: block !important; }
+    .print-title { text-align: center; font-size: 16px; font-weight: 800; margin: 0 0 6px; }
+    .employee-header { margin-bottom: 6px !important; display: block !important; }
+    .employee-name { font-size: 15px !important; margin-bottom: 2px !important; }
+    .employee-meta { font-size: 11px !important; line-height: 1.35 !important; color: #111 !important; }
+    .employee-meta br { display: none; }
+    .employee-meta strong { margin-right: 10px; }
+    .payroll-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 4px !important; }
+    .payroll-item { padding: 3px 6px !important; border-radius: 4px !important; background: #fff !important; break-inside: avoid; }
+    .payroll-label { font-size: 9px !important; margin-bottom: 1px !important; }
+    .payroll-value { font-size: 11px !important; }
+    .payroll-group { font-size: 12px !important; margin-top: 3px; }
+    .payroll-subgroup { margin-top: 2px !important; padding: 3px 8px !important; font-size: 10px !important; }
+    .payroll-subgroup-total, .payroll-group-total { font-size: 11px !important; }
+    .payroll-group, .payroll-subgroup { break-after: avoid; }
 }
 .print-only { display: none; }
 </style>
@@ -846,6 +861,10 @@ th {
 
     <div class="card">
 
+        <div id="printHeader" class="print-only">
+            <div class="print-title">PHIẾU LƯƠNG THÁNG <span id="printMonth"></span></div>
+        </div>
+
         <div class="employee-header">
 
             <div>
@@ -874,7 +893,7 @@ th {
                 <button class="btn btn-primary" type="submit">Xác minh Gmail cũ và cập nhật</button>
             </form>
         </div>
-        <h2 class="payroll-title">
+        <h2 class="payroll-title no-print">
             Thông tin lương
         </h2>
 
@@ -1169,7 +1188,7 @@ th {
 const HR_ZALO_URL = '';
 
 const API_URL =
-    'https://script.google.com/macros/s/AKfycbz8Ftz79RpPX0DrFYydHlEIA9N0FPZvyRLg_uBx8O0GfY3boKPaKzZa9KVLyhj3Jtf3/exec';
+    'https://script.google.com/macros/s/AKfycbw8PKKyT6l_J_YnCg5NYLfaM0aT9ggA4vLXqkD2fmEu8TFWIKEAQIhuF1g_J6Alkq8Z/exec';
 
 const state = {
     employeeToken: '',
@@ -1427,6 +1446,8 @@ async function handleEmployeeLogin(event) {
     event.preventDefault();
 
     hideAlert(elements.loginAlert);
+    elements.loginAlert.classList.remove('alert-success');
+    elements.loginAlert.classList.add('alert-error');
 
     const citizenID =
         document
@@ -2304,11 +2325,22 @@ async function handleVerifyResetOtp(event) {
             return;
         }
 
+        const resetCitizenID = document.getElementById('resetCitizenID').value.trim();
         state.resetChallengeId = '';
         document.getElementById('requestResetOtpForm').reset();
         document.getElementById('verifyResetOtpForm').reset();
         document.getElementById('resetOtpPanel').classList.add('hidden');
-        showAlert(alertBox, 'Đổi mật khẩu thành công. Bạn có thể quay lại đăng nhập bằng mật khẩu mới.');
+        hideAlert(alertBox);
+
+        // Quay lai man hinh dang nhap ngay, bao thanh cong va dien san CitizenID.
+        showEmployeeLogin();
+        const loginCitizen = document.getElementById('citizenID');
+        const loginPassword = document.getElementById('password');
+        if (loginCitizen) loginCitizen.value = resetCitizenID;
+        if (loginPassword) { loginPassword.value = ''; loginPassword.focus(); }
+        elements.loginAlert.classList.remove('alert-error');
+        elements.loginAlert.classList.add('alert-success');
+        showAlert(elements.loginAlert, 'Đổi mật khẩu thành công. Vui lòng đăng nhập bằng mật khẩu mới.');
     } catch (error) {
         showAlert(alertBox, errorMessage(error.message));
     } finally {
@@ -2564,6 +2596,9 @@ function renderEmployee() {
     const payroll = state.payroll;
 
     populatePayrollMonthSelect_();
+
+    const printMonth = document.getElementById('printMonth');
+    if (printMonth) printMonth.textContent = String(payroll.SalaryMonth || '');
 
     const groups = [
         {
