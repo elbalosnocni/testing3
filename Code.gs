@@ -1,5 +1,5 @@
 const CONFIG = {
-  SPREADSHEET_ID: '1CB0D_5sjWia0OvT-Cxeb4hA5ylM0hdNO5Cv6Zh_BZZs',
+  SPREADSHEET_ID: '1Y-f3xSzwrV2ycBnzThlrtgcOcHD2Z4iqLKqqTyVFejM',
 
   SESSION_SECONDS: 1800,
 
@@ -464,7 +464,7 @@ function login_(body) {
     }
   };
 
-  if (!employee.mustChangePassword) {
+  if (!employee.mustChangePassword && employee.emailVerified) {
     const payrolls = getPayrollHistoryForEmployee_(
       employee.citizenID, employee.employeeCode
     );
@@ -502,12 +502,40 @@ function sendEmailOtp_(employee, email, purpose) {
   const otpHash = digestKey_(salt + ':' + otp);
   const subject = purpose === 'PASSWORD_RESET' ? 'Ma OTP khoi phuc mat khau Payroll' :
     purpose === 'EMAIL_CHANGE' ? 'Ma OTP xac minh thay doi Gmail Payroll' : 'Ma OTP dang ky Gmail Payroll';
-  const body = 'Xin chao ' + employee.fullName + ',\n\nMa OTP cua ban la: ' + otp +
-    '\nMa co hieu luc trong 5 phut. Khong chia se ma nay voi bat ky ai.\n\nHe thong phieu luong.';
+  const body = 'Xin chao ' + employee.fullName + ',\\n\\nMa OTP cua ban la: ' + otp +
+    '\\nMa co hieu luc trong 5 phut. Khong chia se ma nay voi bat ky ai.\\n\\nHe thong phieu luong.';
+
+  // Kiem tra quota truoc khi gui de tra loi ro rang thay vi loi chung.
   try {
-    MailApp.sendEmail({ to: email, subject: subject, body: body, name: 'Payroll nội bộ' });
+    const remainingQuota = MailApp.getRemainingDailyQuota();
+    if (Number(remainingQuota) <= 0) {
+      console.error('Email OTP blocked: MailApp daily recipient quota is exhausted.');
+      return { success: false, error: 'OTP_QUOTA_EXCEEDED' };
+    }
+  } catch (quotaErr) {
+    console.error('Cannot inspect MailApp quota: ' + String(quotaErr));
+    // Tiep tuc thu gui; loi quyen se duoc phan loai o catch ben duoi.
+  }
+
+  try {
+    MailApp.sendEmail({
+      to: email,
+      subject: subject,
+      body: body,
+      name: 'Payroll nội bộ'
+    });
   } catch (err) {
-    console.error('Email OTP send failed: ' + String(err));
+    const detail = String(err && err.message ? err.message : err);
+    console.error('Email OTP send failed [' + purpose + '] to ' + maskEmail_(email) + ': ' + detail);
+    if (/authorization|authoriz|permission|scope|consent/i.test(detail)) {
+      return { success: false, error: 'OTP_AUTH_REQUIRED' };
+    }
+    if (/quota|daily limit|too many times|service invoked too many times/i.test(detail)) {
+      return { success: false, error: 'OTP_QUOTA_EXCEEDED' };
+    }
+    if (/invalid email|recipient|address/i.test(detail)) {
+      return { success: false, error: 'OTP_RECIPIENT_INVALID' };
+    }
     return { success: false, error: 'OTP_SEND_FAILED' };
   }
   cache.put('email_challenge_' + challengeId, JSON.stringify({
@@ -518,6 +546,25 @@ function sendEmailOtp_(employee, email, purpose) {
   cache.put(countKey, String(count + 1), 21600);
   writeAudit_(employee.citizenID, 'EMPLOYEE', purpose + '_OTP_SENT', employee.citizenID, '', 'OTP sent to masked email ' + maskEmail_(email));
   return { success: true, challengeId: challengeId, expiresIn: 300, resendAfter: 60 };
+}
+
+
+/**
+ * Chay thu cong trong Apps Script Editor bang tai khoan so huu he thong.
+ * Lan chay dau tien se yeu cau cap quyen gui email.
+ * Xem Execution log de biet quota va ket qua.
+ */
+function diagnoseGmailOtpService() {
+  const quota = MailApp.getRemainingDailyQuota();
+  const accountEmail = Session.getEffectiveUser().getEmail();
+  const result = {
+    mailServiceAvailable: true,
+    remainingDailyRecipients: quota,
+    effectiveUser: accountEmail || '(khong hien thi email)',
+    checkedAt: new Date().toISOString()
+  };
+  console.log('GMAIL_OTP_DIAGNOSTIC: ' + JSON.stringify(result));
+  return result;
 }
 
 function maskEmail_(email) {
@@ -1056,6 +1103,13 @@ function getPayroll_(body) {
     return {
       success: false,
       error: 'PASSWORD_CHANGE_REQUIRED'
+    };
+  }
+
+  if (!employee.emailVerified) {
+    return {
+      success: false,
+      error: 'EMAIL_REGISTRATION_REQUIRED'
     };
   }
 

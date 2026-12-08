@@ -120,3 +120,32 @@ TRIEN KHAI PHAN GMAIL:
 7. HR chi cap ma khoi phuc sau khi xac minh danh tinh ngoai he thong. Khong gui ma qua cung kenh cong khai; ma chi hien mot lan va het han sau 30 phut.
 
 Luu y: Gmail OTP thay the luong giao dien quen mat khau SMS cu. Cac endpoint SMS cu van duoc giu trong Code.gs de tranh pha vo tich hop cu, nhung index.html moi khong goi chung.
+
+
+9. BAN SUA LOI GMAIL OTP / SECURITY V4
+--------------------------------------
+- Phan loai loi gui mail: thieu quyen MailApp, het quota, dia chi nhan khong hop le;
+  chi tiet loi ky thuat duoc ghi trong Apps Script > Executions/Execution log.
+- Them ham diagnoseGmailOtpService() de kiem tra quyen MailApp va quota con lai.
+- Backend khong tra du lieu Payroll neu nhan vien chua doi mat khau bat buoc hoac
+  chua xac minh Gmail; API getPayroll cung tu choi tai khoan chua xac minh Gmail.
+- Sau khi xac minh Gmail thanh cong, giao dien tu tai lai du lieu luong.
+
+KHI GAP LOI KHONG GUI DUOC OTP:
+1. Mo dung Apps Script dang duoc deploy cho PayrollSync.
+2. Trong Apps Script Editor, chon ham diagnoseGmailOtpService va bam Run.
+3. Lan dau, Google se yeu cau cap quyen; chon Review permissions va cho phep quyen gui email.
+4. Xem Execution log: remainingDailyRecipients phai lon hon 0. Neu ham bao loi quyen,
+   kiem tra tai khoan dang chay va cap quyen lai.
+5. Deploy > Manage deployments > Edit > New version > Deploy. Neu Web App dung Execute as:
+   User accessing the web app, nhan vien se khong the tu cap quyen MailApp; hay chon
+   Execute as: Me (tai khoan chu so huu Apps Script) va cap quyen MailApp cho tai khoan do.
+6. Gui thu den mot Gmail hop le. Kiem tra ca Inbox, Spam va Promotions.
+7. Neu quota = 0, doi quota Google duoc cap lai; khong gui lap lai lien tuc vi se tang gioi han.
+
+LUONG DANG NHAP SAU NANG CAP:
+- Tai khoan da doi mat khau truoc day va chua co Gmail xac minh: dang nhap thanh cong ->
+  bat buoc dang ky Gmail -> nhap OTP -> xac minh -> moi duoc vao trang luong.
+- Tai khoan lan dau con mat khau mac dinh: dang nhap -> doi mat khau bat buoc -> dang ky
+  Gmail -> nhap OTP -> xac minh -> vao trang luong.
+- Tai khoan da co Gmail xac minh: dang nhap binh thuong, khong bi hoi dang ky lai.

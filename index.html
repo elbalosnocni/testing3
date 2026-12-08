@@ -1157,7 +1157,7 @@ th {
 'use strict';
 
 const API_URL =
-    'https://script.google.com/macros/s/AKfycbz8Ftz79RpPX0DrFYydHlEIA9N0FPZvyRLg_uBx8O0GfY3boKPaKzZa9KVLyhj3Jtf3/exec';
+    'https://script.google.com/macros/s/AKfycbw8PKKyT6l_J_YnCg5NYLfaM0aT9ggA4vLXqkD2fmEu8TFWIKEAQIhuF1g_J6Alkq8Z/exec';
 
 const state = {
     employeeToken: '',
@@ -1588,6 +1588,10 @@ async function loadEmployeePayroll() {
             );
 
         if (!result.success) {
+            if (result.error === 'EMAIL_REGISTRATION_REQUIRED' && state.employee && !state.employee.emailVerified) {
+                showRegisterEmail();
+                return;
+            }
             showAlert(
                 elements.changePasswordAlert,
                 errorMessage(result.error)
@@ -2110,7 +2114,7 @@ async function handleVerifyRegisterEmail(event) {
         if (!result.success) throw new Error(errorMessage(result.error));
         state.employee.email = result.email; state.employee.emailVerified = true;
         writeClientAlert('Gmail đã được xác minh và liên kết với tài khoản.');
-        showEmployee();
+        await loadEmployeePayroll();
     } catch (e) { showAlert(alertBox, e.message || 'Xác minh thất bại.'); }
     finally { setLoading(false); }
 }
@@ -2893,7 +2897,15 @@ function errorMessage(error) {
         OTP_PROVIDER_NOT_CONFIGURED:
             'Chức năng OTP chưa được cấu hình. Vui lòng liên hệ Admin.',
         OTP_SEND_FAILED:
-            'Chưa gửi được OTP. Vui lòng thử lại sau.',
+            'Máy chủ không gửi được email. Admin cần kiểm tra Execution log trong Apps Script.',
+        OTP_AUTH_REQUIRED:
+            'Apps Script chưa được cấp quyền gửi Gmail. Admin hãy chạy diagnoseGmailOtpService() trong Apps Script và chấp nhận quyền Mail.',
+        OTP_QUOTA_EXCEEDED:
+            'Tài khoản gửi email đã hết hạn mức trong ngày. Vui lòng thử lại vào ngày mai hoặc kiểm tra hạn mức Google.',
+        OTP_RECIPIENT_INVALID:
+            'Địa chỉ Gmail nhận OTP không hợp lệ. Vui lòng kiểm tra lại.',
+        EMAIL_REGISTRATION_REQUIRED:
+            'Bạn cần đăng ký và xác minh Gmail trước khi xem phiếu lương.',
         OTP_RATE_LIMITED:
             'Bạn vừa yêu cầu OTP. Vui lòng chờ 60 giây trước khi gửi lại.',
         OTP_DAILY_LIMIT:
