@@ -1,5 +1,5 @@
 const CONFIG = {
-  SPREADSHEET_ID: '1CB0D_5sjWia0OvT-Cxeb4hA5ylM0hdNO5Cv6Zh_BZZs',
+  SPREADSHEET_ID: '1Y-f3xSzwrV2ycBnzThlrtgcOcHD2Z4iqLKqqTyVFejM',
 
   SESSION_SECONDS: 1800,
 
@@ -306,6 +306,9 @@ function setup_(body) {
 }
 
 function ensureSystem_() {
+  // Chi khoi tao/kiem tra cac sheet mot lan moi 6 gio de moi request khong ton them nhieu giay.
+  const sysCache = CacheService.getScriptCache();
+  if (sysCache.get('ensure_system_ok_v4')) return;
   const ss = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
 
   const employeeSheet = ensureSheet_(ss, CONFIG.SHEETS.EMPLOYEES, EMPLOYEE_HEADERS);
@@ -345,6 +348,7 @@ function ensureSystem_() {
       nowString_()
     ]);
   }
+  sysCache.put('ensure_system_ok_v4', '1', 21600);
 }
 
 function ensureSheet_(ss, name, headers) {
@@ -500,10 +504,14 @@ function sendEmailOtp_(employee, email, purpose) {
   const challengeId = Utilities.getUuid().replace(/-/g, '');
   const salt = Utilities.getUuid();
   const otpHash = digestKey_(salt + ':' + otp);
-  const subject = purpose === 'PASSWORD_RESET' ? 'Ma OTP khoi phuc mat khau Payroll' :
-    purpose === 'EMAIL_CHANGE' ? 'Ma OTP xac minh thay doi Gmail Payroll' : 'Ma OTP dang ky Gmail Payroll';
-  const body = 'Xin chao ' + employee.fullName + ',\\n\\nMa OTP cua ban la: ' + otp +
-    '\\nMa co hieu luc trong 5 phut. Khong chia se ma nay voi bat ky ai.\\n\\nHe thong phieu luong.';
+  const purposeText = purpose === 'PASSWORD_RESET' ? 'khôi phục mật khẩu' :
+    purpose === 'EMAIL_CHANGE' ? 'xác minh thay đổi Gmail' : 'đăng ký Gmail';
+  const subject = 'Mã xác thực ' + otp + ' - Tra cứu lương nội bộ';
+  const body = 'Xin chào ' + employee.fullName + ',\n\n' +
+    'Mã OTP ' + purposeText + ' của bạn là: ' + otp + '\n' +
+    'Mã có hiệu lực trong 5 phút. Không chia sẻ mã này với bất kỳ ai.\n\n' +
+    'Nếu bạn không thực hiện yêu cầu này, hãy bỏ qua email.\n\n' +
+    'Bộ phận Nhân sự - Tra cứu lương nội bộ';
 
   // Kiem tra quota truoc khi gui de tra loi ro rang thay vi loi chung.
   try {
@@ -522,7 +530,7 @@ function sendEmailOtp_(employee, email, purpose) {
       to: email,
       subject: subject,
       body: body,
-      name: 'Payroll nội bộ'
+      name: 'Nhân sự - Tra cứu lương nội bộ'
     });
   } catch (err) {
     const detail = String(err && err.message ? err.message : err);
@@ -963,13 +971,62 @@ function revokeEmployeeSessions_(citizenID) {
   const lastRow = sheet.getLastRow();
   if (lastRow <= 1) return;
 
-  const values = sheet.getRange(2, 1, lastRow - 1, SESSION_HEADERS.length).getValues();
-  for (let i = 0; i < values.length; i++) {
-    if (resolveSessionCitizenID_(values[i][3]) === normalizeCitizenID_(citizenID) &&
-        (values[i][6] === true || String(values[i][6]).toLowerCase() === 'true')) {
-      sheet.getRange(i + 2, 7).setValue(false);
-    }
+  const target = normalizeCitizenID_(citizenID);
+
+  // Tap ma nhan vien (hien tai + lich su) cua CitizenID nay, doc 1 lan duy nhat,
+  // thay vi tra cuu lai ca sheet cho tung dong session.
+  const codeSet = {};
+  const empSheet = getSheet_(CONFIG.SHEETS.EMPLOYEES);
+  const empLast = empSheet.getLastRow();
+  if (empLast > 1) {
+    empSheet.getRange(2, 1, empLast - 1, 3).getValues().forEach(function(r) {
+      if (normalizeCitizenID_(r[2]) === target && r[0]) {
+        codeSet[String(r[0]).trim().toUpperCase()] = true;
+      }
+    });
   }
+  getEmployeeCodeAliases_(target).forEach(function(code) { codeSet[code] = true; });
+
+  // Chi doc cot D (employeeKey) den G (active) cua Sessions.
+  const n = lastRow - 1;
+  const values = sheet.getRange(2, 4, n, 4).getValues();
+  const now = Date.now();
+  let changed = false;
+  const activeCol = values.map(function(row) {
+    const isActive = row[3] === true || String(row[3]).toLowerCase() === 'true';
+    if (!isActive) return [row[3]];
+    const key = String(row[0] || '').trim();
+    const normalized = normalizeCitizenID_(key);
+    const matches = /^\d{12}$/.test(normalized)
+      ? normalized === target
+      : !!codeSet[key.toUpperCase()];
+    if (matches) { changed = true; return [false]; }
+    return [row[3]];
+  });
+  if (changed) sheet.getRange(2, 7, n, 1).setValues(activeCol);
+}
+
+/**
+ * Don dep session het han de sheet Sessions khong phinh to (lam cham moi thao tac).
+ * Chay thu cong 1 lan, sau do dat Trigger (Time-driven > Day timer) cho ham nay.
+ */
+function cleanupExpiredSessions() {
+  const sheet = getSheet_(CONFIG.SHEETS.SESSIONS);
+  const lastRow = sheet.getLastRow();
+  if (lastRow <= 1) return { removed: 0 };
+  const values = sheet.getRange(2, 1, lastRow - 1, SESSION_HEADERS.length).getValues();
+  const cutoff = Date.now() - 24 * 3600 * 1000;
+  const keep = values.filter(function(row) {
+    const exp = new Date(row[5]).getTime();
+    return !isNaN(exp) && exp > cutoff;
+  });
+  const removed = values.length - keep.length;
+  if (removed > 0) {
+    sheet.getRange(2, 1, values.length, SESSION_HEADERS.length).clearContent();
+    if (keep.length) sheet.getRange(2, 1, keep.length, SESSION_HEADERS.length).setValues(keep);
+  }
+  console.log('cleanupExpiredSessions removed=' + removed + ' kept=' + keep.length);
+  return { removed: removed, kept: keep.length };
 }
 
 function digestKey_(value) {

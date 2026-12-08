@@ -563,6 +563,17 @@ th {
         font-size: 23px;
     }
 }
+
+@media print {
+    .no-print, .header, #employeeLogoutButton, #adminLogoutButton,
+    #employeeEmailStatus, #changeEmployeeEmailForm, #verifyChangeEmployeeEmailForm { display: none !important; }
+    body { background: #fff !important; }
+    .card { box-shadow: none !important; border: 0 !important; }
+    .container { max-width: 100% !important; padding: 0 !important; }
+    .payroll-grid { break-inside: avoid; }
+    .print-only { display: block !important; }
+}
+.print-only { display: none; }
 </style>
 </head>
 
@@ -744,16 +755,10 @@ th {
                 </p>
             </div>
 
-            <div id="hrFirstRecoveryPanel" style="margin-top:20px;border-top:1px solid #ddd;padding-top:16px;">
-                <h3>Chưa đăng ký Gmail?</h3>
-                <p class="subtitle">Liên hệ HR để xác minh danh tính và nhận mã khôi phục dùng một lần.</p>
-                <form id="hrFirstRecoveryForm">
-                    <div class="form-group"><label for="hrRecoveryCitizenID">CitizenID</label><input id="hrRecoveryCitizenID" maxlength="12" inputmode="numeric" required></div>
-                    <div class="form-group"><label for="hrRecoveryCode">Mã khôi phục do HR cấp</label><input id="hrRecoveryCode" required></div>
-                    <div class="form-group"><label for="hrRecoveryPassword">Mật khẩu mới</label><input id="hrRecoveryPassword" type="password" minlength="8" required></div>
-                    <div class="form-group"><label for="hrRecoveryConfirm">Nhập lại mật khẩu mới</label><input id="hrRecoveryConfirm" type="password" minlength="8" required></div>
-                    <button class="btn btn-primary btn-full" type="submit">Khôi phục lần đầu</button>
-                </form>
+            <div id="hrZaloPanel" style="margin-top:20px;border-top:1px solid #ddd;padding-top:16px;">
+                <h3>Chưa đăng ký Gmail hoặc không nhận được OTP?</h3>
+                <p class="subtitle">Nhắn Zalo cho HR để được xác minh danh tính và đặt lại mật khẩu trực tiếp.</p>
+                <a id="hrZaloLink" class="btn btn-secondary btn-full" href="#" target="_blank" rel="noopener noreferrer" style="text-align:center;text-decoration:none;display:block;">Nhắn Zalo cho HR</a>
             </div>
             <div style="margin-top:18px;text-align:center;">
                 <button id="backFromForgotPasswordButton" type="button"
@@ -857,7 +862,7 @@ th {
 
         </div>
 
-        <div class="card" style="margin:16px 0;">
+        <div class="card no-print" style="margin:16px 0;">
             <h3>Thông tin Gmail khôi phục</h3>
             <div id="employeeEmailStatus" class="subtitle"></div>
             <form id="changeEmployeeEmailForm" style="margin-top:12px;">
@@ -873,10 +878,14 @@ th {
             Thông tin lương
         </h2>
 
-        <div class="payroll-item mb-4" style="max-width:360px;">
+        <div class="payroll-item mb-4 no-print" style="max-width:360px;">
             <div class="payroll-label">Xem phiếu lương theo tháng</div>
             <select id="payrollMonthSelect" class="input mt-1" onchange="selectPayrollMonth(this.value)">
             </select>
+        </div>
+
+        <div style="margin-bottom:12px;">
+            <button type="button" class="btn btn-primary no-print" onclick="printPayslip()">In phiếu lương</button>
         </div>
 
         <div
@@ -1156,8 +1165,11 @@ th {
 <script>
 'use strict';
 
+// Dien link Zalo cua HR, vi du: https://zalo.me/0900000000
+const HR_ZALO_URL = '';
+
 const API_URL =
-    'https://script.google.com/macros/s/AKfycbz8Ftz79RpPX0DrFYydHlEIA9N0FPZvyRLg_uBx8O0GfY3boKPaKzZa9KVLyhj3Jtf3/exec';
+    'https://script.google.com/macros/s/AKfycbw8PKKyT6l_J_YnCg5NYLfaM0aT9ggA4vLXqkD2fmEu8TFWIKEAQIhuF1g_J6Alkq8Z/exec';
 
 const state = {
     employeeToken: '',
@@ -1232,8 +1244,18 @@ document.getElementById('verifyRegisterEmailForm').addEventListener('submit', ha
 document.getElementById('logoutFromRegisterEmail').addEventListener('click', logoutEmployee);
 document.getElementById('changeEmployeeEmailForm').addEventListener('submit', handleRequestChangeEmail);
 document.getElementById('verifyChangeEmployeeEmailForm').addEventListener('submit', handleVerifyChangeEmail);
-document.getElementById('hrFirstRecoveryForm').addEventListener('submit', handleHrFirstRecovery);
 document.getElementById('menuEmailReport').addEventListener('click', showEmailReportPanel);
+
+(function setupHrZalo() {
+    const link = document.getElementById('hrZaloLink');
+    if (!link) return;
+    if (HR_ZALO_URL) {
+        link.href = HR_ZALO_URL;
+    } else {
+        link.removeAttribute('href');
+        link.textContent = 'Liên hệ HR để được hỗ trợ';
+    }
+})();
 
 document.getElementById('requestResetOtpForm')
     .addEventListener('submit', handleRequestResetOtp);
@@ -1357,15 +1379,28 @@ async function api(action, data) {
         data || {}
     );
 
-    const response = await fetch(API_URL, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'text/plain;charset=utf-8'
-        },
-        body: JSON.stringify(payload)
-    });
-
-    const text = await response.text();
+    const controller = new AbortController();
+    const timeoutId = setTimeout(function() { controller.abort(); }, 45000);
+    let response;
+    let text;
+    try {
+        response = await fetch(API_URL, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'text/plain;charset=utf-8'
+            },
+            body: JSON.stringify(payload),
+            signal: controller.signal
+        });
+        text = await response.text();
+    } catch (error) {
+        if (error && error.name === 'AbortError') {
+            throw new Error('REQUEST_TIMEOUT');
+        }
+        throw error;
+    } finally {
+        clearTimeout(timeoutId);
+    }
     let result;
 
     try {
@@ -2145,23 +2180,6 @@ async function handleVerifyChangeEmail(event) {
     finally { setLoading(false); }
 }
 
-async function handleHrFirstRecovery(event) {
-    event.preventDefault();
-    try {
-        setLoading(true, 'Đang xác minh mã HR...');
-        const result = await api('verifyHrFirstRecovery', {
-            citizenID: document.getElementById('hrRecoveryCitizenID').value.trim(),
-            recoveryCode: document.getElementById('hrRecoveryCode').value.trim(),
-            newPassword: document.getElementById('hrRecoveryPassword').value,
-            confirmPassword: document.getElementById('hrRecoveryConfirm').value
-        });
-        if (!result.success) throw new Error(errorMessage(result.error));
-        alert('Khôi phục mật khẩu lần đầu thành công. Bạn có thể đăng nhập và đăng ký Gmail.');
-        showEmployeeLogin();
-    } catch (e) { alert(e.message || 'Không thể khôi phục.'); }
-    finally { setLoading(false); }
-}
-
 function writeClientAlert(message) { alert(message); }
 
 async function showEmailReportPanel() {
@@ -2176,7 +2194,7 @@ async function showEmailReportPanel() {
         (result.employees || []).forEach(function(e){
             const tr = document.createElement('tr');
             const status = e.emailVerified ? 'Đã xác minh' : (e.email ? 'Chưa xác minh' : 'Chưa đăng ký');
-            tr.innerHTML = `<td>${escapeHtml(e.employeeCode)}</td><td>${escapeHtml(e.fullName)}</td><td>${escapeHtml(maskCitizenID(e.citizenID))}</td><td>${escapeHtml(e.email || '')}</td><td>${status}</td><td><button class="btn btn-secondary" onclick="issueHrRecovery('${escapeAttribute(e.citizenID)}')">Cấp mã khôi phục</button> <button class="btn btn-secondary" onclick="hrChangeEmail('${escapeAttribute(e.citizenID)}')">HR cập nhật Gmail</button></td>`;
+            tr.innerHTML = `<td>${escapeHtml(e.employeeCode)}</td><td>${escapeHtml(e.fullName)}</td><td>${escapeHtml(maskCitizenID(e.citizenID))}</td><td>${escapeHtml(e.email || '')}</td><td>${status}</td><td><button class="btn btn-secondary" onclick="hrChangeEmail('${escapeAttribute(e.citizenID)}')">HR cập nhật Gmail</button></td>`;
             body.appendChild(tr);
         });
     } catch (e) { alert(e.message || 'Không tải được báo cáo.'); }
@@ -2453,6 +2471,14 @@ function populatePayrollMonthSelect_() {
     if (state.payroll && state.payroll.SalaryMonth) {
         select.value = String(state.payroll.SalaryMonth);
     }
+}
+
+function printPayslip() {
+    if (!state.payroll) {
+        alert('Chưa có phiếu lương để in.');
+        return;
+    }
+    window.print();
 }
 
 function selectPayrollMonth(month) {
@@ -2892,7 +2918,8 @@ function errorMessage(error) {
         EMAIL_NOT_REGISTERED: 'Tài khoản chưa có Gmail xác minh.',
         EMAIL_SAME: 'Gmail mới trùng Gmail hiện tại.',
         EMAIL_CHANGE_COOLDOWN: 'Bạn chỉ được tự đổi Gmail sau mỗi 30 ngày. Nếu cần đổi sớm, vui lòng liên hệ HR xác minh danh tính.',
-        HR_VERIFICATION_REQUIRED: 'Tài khoản chưa đăng ký Gmail. Vui lòng liên hệ HR xác minh danh tính lần đầu.',
+        HR_VERIFICATION_REQUIRED: 'Tài khoản chưa đăng ký Gmail. Vui lòng nhắn Zalo cho HR để được xác minh và hỗ trợ đặt lại mật khẩu.',
+        REQUEST_TIMEOUT: 'Máy chủ phản hồi quá lâu. Mật khẩu có thể đã được đổi, vui lòng thử đăng nhập lại bằng mật khẩu mới; nếu không được hãy yêu cầu gửi OTP mới.',
         HR_RECOVERY_CODE_INVALID: 'Mã khôi phục HR không hợp lệ hoặc đã hết hạn.',
         OTP_PROVIDER_NOT_CONFIGURED:
             'Chức năng OTP chưa được cấu hình. Vui lòng liên hệ Admin.',
