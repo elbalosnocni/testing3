@@ -1,0 +1,9 @@
+PAYROLLSYNC v2 - CitizenID identity
+
+- Employee login, sessions, password change and payroll lookup now resolve by CitizenID.
+- Password reset form now asks for CitizenID + registered mobile phone, not EmployeeCode.
+- OTP challenge and rate limits are keyed by CitizenID.
+- EmployeeCode changes update the existing employee row and preserve password/status.
+- EmployeeCodeHistory records prior codes and supports legacy Payroll rows with blank CitizenID.
+- Duplicate incoming employee records are deduplicated by CitizenID.
+- Existing VBA module/workbook retained unchanged.
