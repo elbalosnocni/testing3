@@ -96,3 +96,27 @@ E. Thu tai khoan co CitizenID bat dau bang so 0; cot C phai la Text/du 12 so.
 - Gioi han OTP hien tai theo CitizenID; neu he thong public rong, nen bo sung CAPTCHA va
   gioi han theo IP/thiet bi.
 - Bao ve quyen truy cap Google Sheet Employees/Payroll vi day la du lieu ca nhan va tien luong.
+
+8. NANG CAP LIEN KET GMAIL + OTP (PHIEN BAN MO RONG)
+---------------------------------------------------
+- Employees duoc them 3 cot cuoi: Email, EmailVerified, EmailUpdatedAt. Cac cot cu duoc giu nguyen vi tri.
+- Sau khi dang nhap thanh cong (va hoan tat doi mat khau bat buoc neu co), nhan vien chua co Gmail se duoc chuyen den trang dang ky Gmail.
+- Chi chap nhan dia chi @gmail.com. Backend chi gui OTP, va chi ghi Email sau khi OTP dung.
+- OTP Gmail co hieu luc 5 phut, toi da 5 lan nhap sai, gui lai sau 60 giay va gioi han 5 yeu cau/6 gio theo CitizenID va muc dich.
+- Quen mat khau: CitizenID + OTP gui den Gmail da xac minh. Reset thanh cong se thu hoi session va ghi AuditLogs.
+- Neu chua co Gmail da xac minh: nhan vien lien he HR. HR phai doi chieu giay to/xac minh truc tiep, sau do Admin cap ma khoi phuc mot lan (hieu luc 30 phut). Nhan vien dung ma nay de dat mat khau lan dau; cac lan sau dung Gmail OTP.
+- Doi Gmail tu giao dien nhan vien: OTP duoc gui den Gmail cu. Nhan vien tu doi toi da 1 lan/30 ngay. Truong hop mat quyen truy cap Gmail cu, HR co the cap nhat sau khi xac minh danh tinh.
+- Moi Gmail chi duoc lien ket voi mot CitizenID. Backend kiem tra trung lap va dung ScriptLock khi ghi lien ket.
+- Admin > Bao cao Gmail hien thi da xac minh/chua xac minh/chua dang ky; tu day HR co the cap ma khoi phuc lan dau hoac cap nhat Gmail sau xac minh.
+- Cac su kien gui/xac minh/doi Gmail, khoi phuc mat khau, HR phe duyet va xem bao cao duoc ghi vao AuditLogs.
+
+TRIEN KHAI PHAN GMAIL:
+1. Sao luu Apps Script va Google Sheet truoc khi cap nhat.
+2. Thay Code.gs va index.html bang ban moi.
+3. Trong Apps Script, chay/Deploy va chap nhan quyen gui email (MailApp). OTP duoc gui tu tai khoan Google so huu Apps Script; can kiem tra quota gui mail cua tai khoan.
+4. Deploy Web App bang New version. Giu nguyen URL /exec.
+5. Kiem thu bang tai khoan nhan vien test: dang nhap -> dang ky Gmail -> nhan OTP -> xac minh -> dang xuat -> quen mat khau -> OTP Gmail -> reset.
+6. Kiem thu Gmail trung voi CitizenID khac, OTP sai/het han, gui lai som, nhan vien inactive, doi Gmail bang OTP Gmail cu va doi Gmail qua HR.
+7. HR chi cap ma khoi phuc sau khi xac minh danh tinh ngoai he thong. Khong gui ma qua cung kenh cong khai; ma chi hien mot lan va het han sau 30 phut.
+
+Luu y: Gmail OTP thay the luong giao dien quen mat khau SMS cu. Cac endpoint SMS cu van duoc giu trong Code.gs de tranh pha vo tich hop cu, nhung index.html moi khong goi chung.

@@ -678,13 +678,30 @@ th {
 
 </section>
 
+<section id="registerEmailView" class="hidden">
+    <div class="login-wrapper"><div class="card">
+        <h2 class="section-title">Đăng ký Gmail lần đầu</h2>
+        <p class="subtitle">Tài khoản đã đăng nhập thành công. Hãy khai báo Gmail cá nhân để nhận OTP khi quên mật khẩu. Gmail chỉ được lưu sau khi xác minh OTP.</p>
+        <div id="registerEmailAlert" class="alert hidden"></div>
+        <form id="requestRegisterEmailForm">
+            <div class="form-group"><label for="registerEmail">Địa chỉ Gmail</label><input id="registerEmail" type="email" autocomplete="email" placeholder="ten@gmail.com" required></div>
+            <button class="btn btn-primary btn-full" type="submit">Gửi OTP xác minh Gmail</button>
+        </form>
+        <form id="verifyRegisterEmailForm" class="hidden" style="margin-top:16px;">
+            <div class="form-group"><label for="registerEmailOtp">Mã OTP</label><input id="registerEmailOtp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></div>
+            <button class="btn btn-primary btn-full" type="submit">Xác minh và lưu Gmail</button>
+        </form>
+        <p class="subtitle">OTP có hiệu lực 5 phút. Nếu không nhận được mã, vui lòng chờ 60 giây trước khi gửi lại.</p>
+        <button id="logoutFromRegisterEmail" class="btn btn-secondary" type="button">Đăng xuất</button>
+    </div></div>
+</section>
+
 <section id="forgotPasswordView" class="hidden">
     <div class="login-wrapper">
         <div class="card">
             <h2 class="section-title">Khôi phục mật khẩu</h2>
             <p class="subtitle">
-                Nhập số căn cước (12 số) và số điện thoại đã đăng ký trong hồ sơ nhân viên.
-                Nếu thông tin khớp, hệ thống sẽ gửi mã OTP qua SMS.
+                Nhập CitizenID. Nếu đã xác minh Gmail, mã OTP sẽ được gửi đến Gmail đã đăng ký. Nếu chưa có Gmail, vui lòng liên hệ HR xác minh danh tính lần đầu.
             </p>
             <div id="forgotPasswordAlert" class="alert hidden"></div>
 
@@ -694,12 +711,7 @@ th {
                     <input id="resetCitizenID" type="text" inputmode="numeric" autocomplete="off"
                         maxlength="12" placeholder="Nhập số căn cước 12 số" required>
                 </div>
-                <div class="form-group">
-                    <label for="resetPhoneNumber">Số điện thoại đã đăng ký</label>
-                    <input id="resetPhoneNumber" type="tel" inputmode="numeric"
-                        autocomplete="tel" maxlength="20"
-                        placeholder="Ví dụ: 0901234567" required>
-                </div>
+
                 <button id="requestResetOtpButton" type="submit"
                     class="btn btn-primary btn-full">Gửi mã OTP</button>
             </form>
@@ -732,6 +744,17 @@ th {
                 </p>
             </div>
 
+            <div id="hrFirstRecoveryPanel" style="margin-top:20px;border-top:1px solid #ddd;padding-top:16px;">
+                <h3>Chưa đăng ký Gmail?</h3>
+                <p class="subtitle">Liên hệ HR để xác minh danh tính và nhận mã khôi phục dùng một lần.</p>
+                <form id="hrFirstRecoveryForm">
+                    <div class="form-group"><label for="hrRecoveryCitizenID">CitizenID</label><input id="hrRecoveryCitizenID" maxlength="12" inputmode="numeric" required></div>
+                    <div class="form-group"><label for="hrRecoveryCode">Mã khôi phục do HR cấp</label><input id="hrRecoveryCode" required></div>
+                    <div class="form-group"><label for="hrRecoveryPassword">Mật khẩu mới</label><input id="hrRecoveryPassword" type="password" minlength="8" required></div>
+                    <div class="form-group"><label for="hrRecoveryConfirm">Nhập lại mật khẩu mới</label><input id="hrRecoveryConfirm" type="password" minlength="8" required></div>
+                    <button class="btn btn-primary btn-full" type="submit">Khôi phục lần đầu</button>
+                </form>
+            </div>
             <div style="margin-top:18px;text-align:center;">
                 <button id="backFromForgotPasswordButton" type="button"
                     class="btn btn-secondary">Quay lại đăng nhập</button>
@@ -834,6 +857,18 @@ th {
 
         </div>
 
+        <div class="card" style="margin:16px 0;">
+            <h3>Thông tin Gmail khôi phục</h3>
+            <div id="employeeEmailStatus" class="subtitle"></div>
+            <form id="changeEmployeeEmailForm" style="margin-top:12px;">
+                <div class="form-group"><label for="changeEmployeeEmail">Gmail mới</label><input id="changeEmployeeEmail" type="email" autocomplete="email" placeholder="ten@gmail.com" required></div>
+                <button class="btn btn-secondary" type="submit">Yêu cầu đổi Gmail</button>
+            </form>
+            <form id="verifyChangeEmployeeEmailForm" class="hidden" style="margin-top:12px;">
+                <div class="form-group"><label for="changeEmployeeEmailOtp">OTP gửi đến Gmail cũ</label><input id="changeEmployeeEmailOtp" inputmode="numeric" maxlength="6" required></div>
+                <button class="btn btn-primary" type="submit">Xác minh Gmail cũ và cập nhật</button>
+            </form>
+        </div>
         <h2 class="payroll-title">
             Thông tin lương
         </h2>
@@ -940,6 +975,8 @@ th {
                         Đồng bộ
                     </button>
 
+                    <button id="menuEmailReport" class="btn btn-secondary">Báo cáo Gmail</button>
+
                     <button
                         id="menuAudit"
                         class="btn btn-secondary">
@@ -1000,6 +1037,12 @@ th {
 
                 </div>
 
+            </div>
+
+            <div id="adminEmailReportPanel" class="card hidden">
+                <h2 class="section-title">Báo cáo đăng ký và xác minh Gmail</h2>
+                <div id="emailReportSummary" class="subtitle"></div>
+                <div class="table-wrapper"><table><thead><tr><th>Mã NV</th><th>Họ tên</th><th>CitizenID</th><th>Gmail</th><th>Trạng thái</th><th>Thao tác HR</th></tr></thead><tbody id="emailReportTableBody"></tbody></table></div>
             </div>
 
             <div
@@ -1114,7 +1157,7 @@ th {
 'use strict';
 
 const API_URL =
-    'https://script.google.com/macros/s/AKfycbz8Ftz79RpPX0DrFYydHlEIA9N0FPZvyRLg_uBx8O0GfY3boKPaKzZa9KVLyhj3Jtf3/exec';
+    'https://script.google.com/macros/s/AKfycbw8PKKyT6l_J_YnCg5NYLfaM0aT9ggA4vLXqkD2fmEu8TFWIKEAQIhuF1g_J6Alkq8Z/exec';
 
 const state = {
     employeeToken: '',
@@ -1123,7 +1166,9 @@ const state = {
     payroll: null,
     employees: [],
     resetEmployeeCode: '',
-    resetChallengeId: ''
+    resetChallengeId: '',
+    registerEmailChallengeId: '',
+    changeEmailChallengeId: ''
 };
 
 const elements = {
@@ -1135,6 +1180,8 @@ const elements = {
 
     forgotPasswordView:
         document.getElementById('forgotPasswordView'),
+
+    registerEmailView: document.getElementById('registerEmailView'),
 
     employeeView:
         document.getElementById('employeeView'),
@@ -1179,6 +1226,14 @@ document.getElementById('showForgotPasswordButton')
 
 document.getElementById('backFromForgotPasswordButton')
     .addEventListener('click', showEmployeeLogin);
+
+document.getElementById('requestRegisterEmailForm').addEventListener('submit', handleRequestRegisterEmail);
+document.getElementById('verifyRegisterEmailForm').addEventListener('submit', handleVerifyRegisterEmail);
+document.getElementById('logoutFromRegisterEmail').addEventListener('click', logoutEmployee);
+document.getElementById('changeEmployeeEmailForm').addEventListener('submit', handleRequestChangeEmail);
+document.getElementById('verifyChangeEmployeeEmailForm').addEventListener('submit', handleVerifyChangeEmail);
+document.getElementById('hrFirstRecoveryForm').addEventListener('submit', handleHrFirstRecovery);
+document.getElementById('menuEmailReport').addEventListener('click', showEmailReportPanel);
 
 document.getElementById('requestResetOtpForm')
     .addEventListener('submit', handleRequestResetOtp);
@@ -1397,6 +1452,8 @@ async function handleEmployeeLogin(event) {
 
         if (result.mustChangePassword) {
             showChangePassword();
+        } else if (!result.employee.emailVerified) {
+            showRegisterEmail();
         } else {
             showEmployee();
         }
@@ -1543,7 +1600,7 @@ async function loadEmployeePayroll() {
         state.payroll =
             state.payrollHistory[0] || result.payroll || null;
 
-        showEmployee();
+        if (!state.employee.emailVerified) showRegisterEmail(); else showEmployee();
 
     } catch (error) {
         showAlert(
@@ -2024,6 +2081,124 @@ async function loadAuditLogs() {
 }
 
 
+function showRegisterEmail() {
+    hideAllViews();
+    elements.registerEmailView.classList.remove('hidden');
+    document.getElementById('verifyRegisterEmailForm').classList.add('hidden');
+}
+
+async function handleRequestRegisterEmail(event) {
+    event.preventDefault();
+    const alertBox = document.getElementById('registerEmailAlert');
+    try {
+        setLoading(true, 'Đang gửi OTP đến Gmail...');
+        const result = await api('requestEmailRegistrationOtp', { token: state.employeeToken, email: document.getElementById('registerEmail').value.trim() });
+        if (!result.success) throw new Error(errorMessage(result.error));
+        state.registerEmailChallengeId = result.challengeId;
+        document.getElementById('verifyRegisterEmailForm').classList.remove('hidden');
+        showAlert(alertBox, 'Đã gửi OTP. Vui lòng kiểm tra Gmail.', 'success');
+    } catch (e) { showAlert(alertBox, e.message || 'Không gửi được OTP.'); }
+    finally { setLoading(false); }
+}
+
+async function handleVerifyRegisterEmail(event) {
+    event.preventDefault();
+    const alertBox = document.getElementById('registerEmailAlert');
+    try {
+        setLoading(true, 'Đang xác minh Gmail...');
+        const result = await api('verifyEmailRegistrationOtp', { token: state.employeeToken, challengeId: state.registerEmailChallengeId, otp: document.getElementById('registerEmailOtp').value.trim() });
+        if (!result.success) throw new Error(errorMessage(result.error));
+        state.employee.email = result.email; state.employee.emailVerified = true;
+        writeClientAlert('Gmail đã được xác minh và liên kết với tài khoản.');
+        showEmployee();
+    } catch (e) { showAlert(alertBox, e.message || 'Xác minh thất bại.'); }
+    finally { setLoading(false); }
+}
+
+async function handleRequestChangeEmail(event) {
+    event.preventDefault();
+    try {
+        setLoading(true, 'Đang gửi OTP đến Gmail cũ...');
+        const result = await api('requestEmailChangeOtp', { token: state.employeeToken, email: document.getElementById('changeEmployeeEmail').value.trim() });
+        if (!result.success) throw new Error(errorMessage(result.error));
+        state.changeEmailChallengeId = result.challengeId;
+        document.getElementById('verifyChangeEmployeeEmailForm').classList.remove('hidden');
+        alert('OTP đã gửi đến Gmail hiện tại.');
+    } catch (e) { alert(e.message || 'Không thể yêu cầu đổi Gmail.'); }
+    finally { setLoading(false); }
+}
+
+async function handleVerifyChangeEmail(event) {
+    event.preventDefault();
+    try {
+        setLoading(true, 'Đang xác minh Gmail cũ...');
+        const result = await api('verifyEmailChangeOtp', { token: state.employeeToken, challengeId: state.changeEmailChallengeId, otp: document.getElementById('changeEmployeeEmailOtp').value.trim() });
+        if (!result.success) throw new Error(errorMessage(result.error));
+        state.employee.email = result.email; state.employee.emailVerified = true; renderEmployee();
+        document.getElementById('verifyChangeEmployeeEmailForm').classList.add('hidden');
+        alert('Đã cập nhật Gmail sau khi xác minh Gmail cũ.');
+    } catch (e) { alert(e.message || 'Xác minh thất bại.'); }
+    finally { setLoading(false); }
+}
+
+async function handleHrFirstRecovery(event) {
+    event.preventDefault();
+    try {
+        setLoading(true, 'Đang xác minh mã HR...');
+        const result = await api('verifyHrFirstRecovery', {
+            citizenID: document.getElementById('hrRecoveryCitizenID').value.trim(),
+            recoveryCode: document.getElementById('hrRecoveryCode').value.trim(),
+            newPassword: document.getElementById('hrRecoveryPassword').value,
+            confirmPassword: document.getElementById('hrRecoveryConfirm').value
+        });
+        if (!result.success) throw new Error(errorMessage(result.error));
+        alert('Khôi phục mật khẩu lần đầu thành công. Bạn có thể đăng nhập và đăng ký Gmail.');
+        showEmployeeLogin();
+    } catch (e) { alert(e.message || 'Không thể khôi phục.'); }
+    finally { setLoading(false); }
+}
+
+function writeClientAlert(message) { alert(message); }
+
+async function showEmailReportPanel() {
+    ['adminEmployeesPanel','adminSyncPanel','adminAuditPanel'].forEach(function(id){document.getElementById(id).classList.add('hidden');});
+    const panel = document.getElementById('adminEmailReportPanel'); panel.classList.remove('hidden');
+    try {
+        const result = await api('adminEmailReport', { token: state.adminToken });
+        if (!result.success) throw new Error(errorMessage(result.error));
+        const x = result.summary;
+        document.getElementById('emailReportSummary').textContent = 'Tổng: ' + x.total + ' | Đã xác minh: ' + x.verified + ' | Chưa đăng ký: ' + x.unregistered + ' | Chưa xác minh: ' + x.unverified;
+        const body = document.getElementById('emailReportTableBody'); body.innerHTML = '';
+        (result.employees || []).forEach(function(e){
+            const tr = document.createElement('tr');
+            const status = e.emailVerified ? 'Đã xác minh' : (e.email ? 'Chưa xác minh' : 'Chưa đăng ký');
+            tr.innerHTML = `<td>${escapeHtml(e.employeeCode)}</td><td>${escapeHtml(e.fullName)}</td><td>${escapeHtml(maskCitizenID(e.citizenID))}</td><td>${escapeHtml(e.email || '')}</td><td>${status}</td><td><button class="btn btn-secondary" onclick="issueHrRecovery('${escapeAttribute(e.citizenID)}')">Cấp mã khôi phục</button> <button class="btn btn-secondary" onclick="hrChangeEmail('${escapeAttribute(e.citizenID)}')">HR cập nhật Gmail</button></td>`;
+            body.appendChild(tr);
+        });
+    } catch (e) { alert(e.message || 'Không tải được báo cáo.'); }
+}
+
+async function hrChangeEmail(citizenID) {
+    const email = prompt('Nhập Gmail mới sau khi HR đã trực tiếp xác minh danh tính:');
+    if (!email) return;
+    if (!confirm('Xác nhận HR đã kiểm tra giấy tờ và đồng ý liên kết Gmail này?')) return;
+    try {
+        const result = await api('adminVerifyEmailChange', { token: state.adminToken, citizenID: citizenID, email: email.trim() });
+        if (!result.success) throw new Error(errorMessage(result.error));
+        alert('Đã cập nhật Gmail và ghi AuditLog.');
+        await showEmailReportPanel();
+    } catch (e) { alert(e.message || 'Không cập nhật được Gmail.'); }
+}
+
+async function issueHrRecovery(citizenID) {
+    if (!confirm('Chỉ tiếp tục sau khi HR đã đối chiếu giấy tờ và xác minh trực tiếp danh tính nhân viên.')) return;
+    try {
+        const result = await api('adminApproveFirstRecovery', { token: state.adminToken, citizenID: citizenID });
+        if (!result.success) throw new Error(errorMessage(result.error));
+        prompt('Gửi mã dùng một lần này cho nhân viên qua kênh nội bộ an toàn. Mã hết hạn sau 30 phút:', result.recoveryCode);
+    } catch (e) { alert(e.message || 'Không cấp được mã.'); }
+}
+
 function showForgotPassword() {
     hideAllViews();
     elements.forgotPasswordView.classList.remove('hidden');
@@ -2040,19 +2215,15 @@ async function handleRequestResetOtp(event) {
     hideAlert(alertBox);
 
     const citizenID = normalizeCitizenID(document.getElementById('resetCitizenID').value.trim());
-    const phoneRaw = document.getElementById('resetPhoneNumber').value.trim();
-    const phoneNumber = normalizePhoneNumberClient(phoneRaw);
-
-    if (!/^\d{12}$/.test(citizenID) || !phoneNumber) {
-        showAlert(alertBox, 'Vui lòng nhập số căn cước đủ 12 số và số điện thoại hợp lệ gồm 10 chữ số.');
+    if (!/^\d{12}$/.test(citizenID)) {
+        showAlert(alertBox, 'Vui lòng nhập CitizenID đủ 12 số.');
         return;
     }
 
     try {
         setLoading(true, 'Đang kiểm tra thông tin và gửi OTP...');
-        const result = await api('requestPasswordResetOtp', {
-            citizenID: citizenID,
-            phoneNumber: phoneNumber
+        const result = await api('requestEmailPasswordResetOtp', {
+            citizenID: citizenID
         });
 
         if (!result.success) {
@@ -2063,7 +2234,7 @@ async function handleRequestResetOtp(event) {
         state.resetChallengeId = result.challengeId || '';
         document.getElementById('resetOtpPanel').classList.remove('hidden');
         showAlert(alertBox,
-            'Nếu thông tin khớp với hồ sơ, mã OTP đã được gửi qua SMS. Vui lòng kiểm tra điện thoại.');
+            'Nếu Gmail đã được xác minh, mã OTP đã được gửi. Vui lòng kiểm tra hộp thư.');
     } catch (error) {
         showAlert(alertBox, errorMessage(error.message));
     } finally {
@@ -2099,7 +2270,7 @@ async function handleVerifyResetOtp(event) {
 
     try {
         setLoading(true, 'Đang xác thực OTP và cập nhật mật khẩu...');
-        const result = await api('verifyPasswordResetOtp', {
+        const result = await api('verifyEmailPasswordResetOtp', {
             challengeId: state.resetChallengeId,
             otp: otp,
             newPassword: newPassword,
@@ -2188,6 +2359,7 @@ function hideAllViews() {
         elements.loginView,
         elements.changePasswordView,
         elements.forgotPasswordView,
+        elements.registerEmailView,
         elements.employeeView,
         elements.adminLoginView,
         elements.adminView
@@ -2219,6 +2391,7 @@ function showEmployeesPanel() {
         .getElementById('adminAuditPanel')
         .classList
         .add('hidden');
+    document.getElementById('adminEmailReportPanel').classList.add('hidden');
 }
 
 async function showSyncPanel() {
@@ -2236,6 +2409,7 @@ async function showSyncPanel() {
         .getElementById('adminAuditPanel')
         .classList
         .add('hidden');
+    document.getElementById('adminEmailReportPanel').classList.add('hidden');
 
     await loadSyncStatus();
 }
@@ -2255,6 +2429,7 @@ async function showAuditPanel() {
         .getElementById('adminAuditPanel')
         .classList
         .remove('hidden');
+    document.getElementById('adminEmailReportPanel').classList.add('hidden');
 
     await loadAuditLogs();
 }
@@ -2339,6 +2514,11 @@ function renderEmployee() {
                 ${escapeHtml(state.employee.position)}
             </strong>
         `;
+
+    const emailStatus = document.getElementById('employeeEmailStatus');
+    if (emailStatus) emailStatus.textContent = state.employee.emailVerified ? ('Gmail đã xác minh: ' + state.employee.email) : 'Chưa đăng ký Gmail';
+    const changeForm = document.getElementById('changeEmployeeEmailForm');
+    if (changeForm) changeForm.classList.toggle('hidden', !state.employee.emailVerified);
 
     const grid =
         document.getElementById('payrollGrid');
@@ -2702,6 +2882,14 @@ function errorMessage(error) {
 
         RESET_DETAILS_INVALID:
             'Thông tin khôi phục không hợp lệ.',
+        EMAIL_ALREADY_REGISTERED: 'Tài khoản đã có Gmail xác minh. Muốn đổi Gmail, hãy dùng chức năng thay đổi Gmail.',
+        EMAIL_ALREADY_USED: 'Gmail này đã được liên kết với tài khoản khác.',
+        EMAIL_INVALID: 'Địa chỉ Gmail không hợp lệ.',
+        EMAIL_NOT_REGISTERED: 'Tài khoản chưa có Gmail xác minh.',
+        EMAIL_SAME: 'Gmail mới trùng Gmail hiện tại.',
+        EMAIL_CHANGE_COOLDOWN: 'Bạn chỉ được tự đổi Gmail sau mỗi 30 ngày. Nếu cần đổi sớm, vui lòng liên hệ HR xác minh danh tính.',
+        HR_VERIFICATION_REQUIRED: 'Tài khoản chưa đăng ký Gmail. Vui lòng liên hệ HR xác minh danh tính lần đầu.',
+        HR_RECOVERY_CODE_INVALID: 'Mã khôi phục HR không hợp lệ hoặc đã hết hạn.',
         OTP_PROVIDER_NOT_CONFIGURED:
             'Chức năng OTP chưa được cấu hình. Vui lòng liên hệ Admin.',
         OTP_SEND_FAILED:

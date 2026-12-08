@@ -36,7 +36,10 @@ const EMPLOYEE_HEADERS = [
   'MustChangePassword',
   'Active',
   'UpdatedAt',
-  'PhoneNumber'
+  'PhoneNumber',
+  'Email',
+  'EmailVerified',
+  'EmailUpdatedAt'
 ];
 
 const PAYROLL_HEADERS = [
@@ -166,6 +169,27 @@ function doPost(e) {
       case 'changePassword':
         return jsonResponse_(changePassword_(body));
 
+      case 'requestEmailRegistrationOtp':
+        return jsonResponse_(requestEmailRegistrationOtp_(body));
+
+      case 'verifyEmailRegistrationOtp':
+        return jsonResponse_(verifyEmailRegistrationOtp_(body));
+
+      case 'requestEmailChangeOtp':
+        return jsonResponse_(requestEmailChangeOtp_(body));
+
+      case 'verifyEmailChangeOtp':
+        return jsonResponse_(verifyEmailChangeOtp_(body));
+
+      case 'requestEmailPasswordResetOtp':
+        return jsonResponse_(requestEmailPasswordResetOtp_(body));
+
+      case 'verifyEmailPasswordResetOtp':
+        return jsonResponse_(verifyEmailPasswordResetOtp_(body));
+
+      case 'verifyHrFirstRecovery':
+        return jsonResponse_(verifyHrFirstRecovery_(body));
+
       case 'requestPasswordResetOtp':
         return jsonResponse_(requestPasswordResetOtp_(body));
 
@@ -192,6 +216,15 @@ function doPost(e) {
 
       case 'adminAuditLogs':
         return jsonResponse_(adminAuditLogs_(body));
+
+      case 'adminEmailReport':
+        return jsonResponse_(adminEmailReport_(body));
+
+      case 'adminApproveFirstRecovery':
+        return jsonResponse_(adminApproveFirstRecovery_(body));
+
+      case 'adminVerifyEmailChange':
+        return jsonResponse_(adminVerifyEmailChange_(body));
 
       case 'adminSyncStatus':
         return jsonResponse_(adminSyncStatus_(body));
@@ -278,6 +311,7 @@ function ensureSystem_() {
   const employeeSheet = ensureSheet_(ss, CONFIG.SHEETS.EMPLOYEES, EMPLOYEE_HEADERS);
   // Keep phone numbers as text so the leading zero is never lost.
   employeeSheet.getRange(2, 12, Math.max(1, employeeSheet.getMaxRows() - 1), 1).setNumberFormat('@');
+  employeeSheet.getRange(2, 13, Math.max(1, employeeSheet.getMaxRows() - 1), 1).setNumberFormat('@');
   ensureSheet_(ss, CONFIG.SHEETS.PAYROLL, PAYROLL_HEADERS);
   const adminSheet = ensureSheet_(ss, CONFIG.SHEETS.ADMINS, ADMIN_HEADERS);
   ensureSheet_(ss, CONFIG.SHEETS.SESSIONS, SESSION_HEADERS);
@@ -422,6 +456,8 @@ function login_(body) {
       employeeCode: employee.employeeCode,
       fullName: employee.fullName,
       citizenID: employee.citizenID,
+      email: employee.email || '',
+      emailVerified: !!employee.emailVerified,
       department: employee.department,
       section: employee.section,
       position: employee.position
@@ -439,6 +475,269 @@ function login_(body) {
   return response;
 }
 
+
+function normalizeEmail_(value) {
+  return String(value || '').trim().toLowerCase();
+}
+
+function validEmail_(email) {
+  return /^[A-Z0-9._%+-]+@gmail\.com$/i.test(email) && email.length <= 254;
+}
+
+function emailOtpKey_(purpose, citizenID) {
+  return 'mail_' + purpose + '_' + digestKey_(citizenID);
+}
+
+function sendEmailOtp_(employee, email, purpose) {
+  const cache = CacheService.getScriptCache();
+  const throttleKey = emailOtpKey_('throttle_' + purpose, employee.citizenID);
+  const countKey = emailOtpKey_('count_' + purpose, employee.citizenID);
+  if (cache.get(throttleKey)) return { success: false, error: 'OTP_RATE_LIMITED' };
+  const count = Number(cache.get(countKey) || 0);
+  if (count >= 5) return { success: false, error: 'OTP_DAILY_LIMIT' };
+  const otpSeed = parseInt(Utilities.getUuid().replace(/-/g, '').slice(0, 8), 16) || 0;
+  const otp = String(100000 + (otpSeed % 900000));
+  const challengeId = Utilities.getUuid().replace(/-/g, '');
+  const salt = Utilities.getUuid();
+  const otpHash = digestKey_(salt + ':' + otp);
+  const subject = purpose === 'PASSWORD_RESET' ? 'Ma OTP khoi phuc mat khau Payroll' :
+    purpose === 'EMAIL_CHANGE' ? 'Ma OTP xac minh thay doi Gmail Payroll' : 'Ma OTP dang ky Gmail Payroll';
+  const body = 'Xin chao ' + employee.fullName + ',\n\nMa OTP cua ban la: ' + otp +
+    '\nMa co hieu luc trong 5 phut. Khong chia se ma nay voi bat ky ai.\n\nHe thong phieu luong.';
+  try {
+    MailApp.sendEmail({ to: email, subject: subject, body: body, name: 'Payroll nội bộ' });
+  } catch (err) {
+    console.error('Email OTP send failed: ' + String(err));
+    return { success: false, error: 'OTP_SEND_FAILED' };
+  }
+  cache.put('email_challenge_' + challengeId, JSON.stringify({
+    citizenID: employee.citizenID, email: email, purpose: purpose,
+    salt: salt, otpHash: otpHash, attempts: 0, createdAt: Date.now()
+  }), 300);
+  cache.put(throttleKey, '1', 60);
+  cache.put(countKey, String(count + 1), 21600);
+  writeAudit_(employee.citizenID, 'EMPLOYEE', purpose + '_OTP_SENT', employee.citizenID, '', 'OTP sent to masked email ' + maskEmail_(email));
+  return { success: true, challengeId: challengeId, expiresIn: 300, resendAfter: 60 };
+}
+
+function maskEmail_(email) {
+  const parts = String(email || '').split('@');
+  if (parts.length !== 2) return '';
+  const name = parts[0];
+  return (name.length <= 2 ? name.charAt(0) + '*' : name.slice(0, 2) + '***') + '@' + parts[1];
+}
+
+function consumeEmailOtp_(challengeId, otp, purpose) {
+  const cache = CacheService.getScriptCache();
+  const key = 'email_challenge_' + String(challengeId || '');
+  const raw = cache.get(key);
+  if (!raw) return { error: 'OTP_EXPIRED' };
+  const challenge = JSON.parse(raw);
+  if (!challenge.createdAt || Date.now() - Number(challenge.createdAt) > 300000) { cache.remove(key); return { error: 'OTP_EXPIRED' }; }
+  if (challenge.purpose !== purpose) return { error: 'OTP_INVALID' };
+  challenge.attempts = Number(challenge.attempts || 0) + 1;
+  if (challenge.attempts > 5) { cache.remove(key); return { error: 'OTP_TOO_MANY_ATTEMPTS' }; }
+  if (digestKey_(challenge.salt + ':' + String(otp || '').trim()) !== challenge.otpHash) {
+    cache.put(key, JSON.stringify(challenge), Math.max(1, Math.ceil((300000 - (Date.now() - Number(challenge.createdAt))) / 1000)));
+    writeAudit_(challenge.citizenID, 'EMPLOYEE', challenge.purpose + '_OTP_FAILED', challenge.citizenID, '', 'Invalid email OTP attempt ' + challenge.attempts);
+    return { error: 'OTP_INVALID' };
+  }
+  cache.remove(key);
+  return { challenge: challenge };
+}
+
+function findEmailOwner_(email, exceptCitizenID) {
+  const sheet = getSheet_(CONFIG.SHEETS.EMPLOYEES);
+  const last = sheet.getLastRow();
+  if (last <= 1) return null;
+  const rows = sheet.getRange(2, 1, last - 1, EMPLOYEE_HEADERS.length).getValues();
+  for (let i = 0; i < rows.length; i++) {
+    if (normalizeEmail_(rows[i][12]) === email && normalizeCitizenID_(rows[i][2]) !== exceptCitizenID) {
+      return normalizeCitizenID_(rows[i][2]);
+    }
+  }
+  return null;
+}
+
+function setEmployeeEmail_(citizenID, email, verified) {
+  const sheet = getSheet_(CONFIG.SHEETS.EMPLOYEES);
+  const last = sheet.getLastRow();
+  if (last <= 1) return false;
+  const rows = sheet.getRange(2, 1, last - 1, EMPLOYEE_HEADERS.length).getValues();
+  let updated = false;
+  rows.forEach(function(row, i) {
+    if (normalizeCitizenID_(row[2]) !== citizenID) return;
+    sheet.getRange(i + 2, 13, 1, 3).setValues([[email, !!verified, nowString_()]]);
+    updated = true;
+  });
+  return updated;
+}
+
+function requestEmailRegistrationOtp_(body) {
+  ensureSystem_();
+  const session = requireEmployeeSession_(body.token);
+  if (!session) return { success: false, error: 'SESSION_EXPIRED' };
+  const employee = findEmployeeByCitizenID_(session.citizenID);
+  const email = normalizeEmail_(body.email);
+  if (!employee || !employee.active) return { success: false, error: 'EMPLOYEE_NOT_FOUND' };
+  if (employee.email && employee.emailVerified) return { success: false, error: 'EMAIL_ALREADY_REGISTERED' };
+  if (!validEmail_(email)) return { success: false, error: 'EMAIL_INVALID' };
+  if (findEmailOwner_(email, employee.citizenID)) return { success: false, error: 'EMAIL_ALREADY_USED' };
+  return sendEmailOtp_(employee, email, 'EMAIL_REGISTER');
+}
+
+function verifyEmailRegistrationOtp_(body) {
+  ensureSystem_();
+  const session = requireEmployeeSession_(body.token);
+  if (!session) return { success: false, error: 'SESSION_EXPIRED' };
+  const result = consumeEmailOtp_(body.challengeId, body.otp, 'EMAIL_REGISTER');
+  if (result.error) return { success: false, error: result.error };
+  const c = result.challenge;
+  if (c.citizenID !== session.citizenID || findEmailOwner_(c.email, c.citizenID)) return { success: false, error: 'EMAIL_ALREADY_USED' };
+  const lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    if (findEmailOwner_(c.email, c.citizenID)) return { success: false, error: 'EMAIL_ALREADY_USED' };
+    setEmployeeEmail_(c.citizenID, c.email, true);
+  } finally { lock.releaseLock(); }
+  writeAudit_(c.citizenID, 'EMPLOYEE', 'EMAIL_REGISTERED', c.citizenID, '', 'Gmail ownership verified and saved');
+  return { success: true, email: c.email };
+}
+
+function requestEmailChangeOtp_(body) {
+  ensureSystem_();
+  const session = requireEmployeeSession_(body.token);
+  if (!session) return { success: false, error: 'SESSION_EXPIRED' };
+  const employee = findEmployeeByCitizenID_(session.citizenID);
+  const email = normalizeEmail_(body.email);
+  if (!employee || !employee.emailVerified) return { success: false, error: 'EMAIL_NOT_REGISTERED' };
+  if (!validEmail_(email)) return { success: false, error: 'EMAIL_INVALID' };
+  if (email === employee.email) return { success: false, error: 'EMAIL_SAME' };
+  if (employee.emailUpdatedAt) {
+    const lastChange = new Date(employee.emailUpdatedAt).getTime();
+    if (lastChange && Date.now() - lastChange < 30 * 24 * 60 * 60 * 1000) return { success: false, error: 'EMAIL_CHANGE_COOLDOWN' };
+  }
+  if (findEmailOwner_(email, employee.citizenID)) return { success: false, error: 'EMAIL_ALREADY_USED' };
+  const result = sendEmailOtp_(employee, employee.email, 'EMAIL_CHANGE');
+  if (result.success) CacheService.getScriptCache().put('email_change_target_' + result.challengeId, email, 300);
+  return result;
+}
+
+function verifyEmailChangeOtp_(body) {
+  ensureSystem_();
+  const session = requireEmployeeSession_(body.token);
+  if (!session) return { success: false, error: 'SESSION_EXPIRED' };
+  const result = consumeEmailOtp_(body.challengeId, body.otp, 'EMAIL_CHANGE');
+  if (result.error) return { success: false, error: result.error };
+  const c = result.challenge;
+  const cache = CacheService.getScriptCache();
+  const target = normalizeEmail_(cache.get('email_change_target_' + body.challengeId));
+  cache.remove('email_change_target_' + body.challengeId);
+  if (c.citizenID !== session.citizenID || !target || findEmailOwner_(target, c.citizenID)) return { success: false, error: 'EMAIL_ALREADY_USED' };
+  const lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    if (findEmailOwner_(target, c.citizenID)) return { success: false, error: 'EMAIL_ALREADY_USED' };
+    setEmployeeEmail_(c.citizenID, target, true);
+  } finally { lock.releaseLock(); }
+  writeAudit_(c.citizenID, 'EMPLOYEE', 'EMAIL_CHANGED', c.citizenID, '', 'Email changed after verification of previous email');
+  return { success: true, email: target };
+}
+
+function requestEmailPasswordResetOtp_(body) {
+  ensureSystem_();
+  const citizenID = normalizeCitizenID_(body.citizenID);
+  if (!/^\d{12}$/.test(citizenID)) return { success: true, message: 'IF_MATCH_OTP_SENT' };
+  const employee = findEmployeeByCitizenID_(citizenID);
+  if (!employee || !employee.active || !employee.emailVerified || !validEmail_(employee.email)) {
+    writeAudit_(citizenID, 'EMPLOYEE', 'PASSWORD_RESET_NO_EMAIL', citizenID, '', 'First recovery requires HR identity verification');
+    return { success: false, error: 'HR_VERIFICATION_REQUIRED' };
+  }
+  const result = sendEmailOtp_(employee, employee.email, 'PASSWORD_RESET');
+  if (result.success) result.maskedEmail = maskEmail_(employee.email);
+  return result;
+}
+
+function verifyEmailPasswordResetOtp_(body) {
+  ensureSystem_();
+  const newPassword = String(body.newPassword || '');
+  if (newPassword.length < 8 || newPassword !== String(body.confirmPassword || '')) return { success: false, error: newPassword.length < 8 ? 'PASSWORD_TOO_SHORT' : 'PASSWORD_CONFIRM_MISMATCH' };
+  const result = consumeEmailOtp_(body.challengeId, body.otp, 'PASSWORD_RESET');
+  if (result.error) return { success: false, error: result.error };
+  const c = result.challenge;
+  const employee = findEmployeeByCitizenID_(c.citizenID);
+  if (!employee || !employee.active || !employee.emailVerified || employee.email !== c.email) return { success: false, error: 'OTP_EXPIRED' };
+  const hash = createPasswordHash_(newPassword);
+  updateEmployeePasswordRows_(c.citizenID, hash, false);
+  revokeEmployeeSessions_(c.citizenID);
+  writeAudit_(c.citizenID, 'EMPLOYEE', 'PASSWORD_RESET_EMAIL_OTP', c.citizenID, '', 'Password reset using verified Gmail OTP');
+  return { success: true, message: 'PASSWORD_RESET' };
+}
+
+function adminApproveFirstRecovery_(body) {
+  const session = requireAdminSession_(body.token);
+  if (!session) return { success: false, error: 'UNAUTHORIZED' };
+  const citizenID = normalizeCitizenID_(body.citizenID);
+  const employee = findEmployeeByCitizenID_(citizenID);
+  if (!employee || !employee.active) return { success: false, error: 'EMPLOYEE_NOT_FOUND' };
+  const codeSeed = parseInt(Utilities.getUuid().replace(/-/g, '').slice(0, 12), 16) || 0;
+  const code = String(10000000 + (codeSeed % 90000000));
+  CacheService.getScriptCache().put('hr_first_recovery_' + digestKey_(citizenID), digestKey_(code), 1800);
+  writeAudit_(session.username, 'ADMIN', 'HR_FIRST_RECOVERY_APPROVED', citizenID, '', 'HR identity verification completed; one-time code issued');
+  return { success: true, recoveryCode: code, expiresIn: 1800 };
+}
+
+function verifyHrFirstRecovery_(body) {
+  ensureSystem_();
+  const citizenID = normalizeCitizenID_(body.citizenID);
+  const key = 'hr_first_recovery_' + digestKey_(citizenID);
+  const cache = CacheService.getScriptCache();
+  const expected = cache.get(key);
+  const attemptsKey = key + '_attempts';
+  const attempts = Number(cache.get(attemptsKey) || 0);
+  const supplied = digestKey_(String(body.recoveryCode || '').trim());
+  if (!expected || attempts >= 5 || supplied !== expected) {
+    if (expected && attempts < 5) cache.put(attemptsKey, String(attempts + 1), 1800);
+    writeAudit_(citizenID, 'EMPLOYEE', 'HR_FIRST_RECOVERY_CODE_FAILED', citizenID, '', 'Invalid/expired HR recovery code');
+    return { success: false, error: 'HR_RECOVERY_CODE_INVALID' };
+  }
+  const employee = findEmployeeByCitizenID_(citizenID);
+  const newPassword = String(body.newPassword || '');
+  if (!employee || !employee.active) return { success: false, error: 'EMPLOYEE_NOT_FOUND' };
+  if (newPassword.length < 8 || newPassword !== String(body.confirmPassword || '')) return { success: false, error: newPassword.length < 8 ? 'PASSWORD_TOO_SHORT' : 'PASSWORD_CONFIRM_MISMATCH' };
+  cache.remove(key);
+  cache.remove(attemptsKey);
+  const hash = createPasswordHash_(newPassword);
+  updateEmployeePasswordRows_(citizenID, hash, false);
+  revokeEmployeeSessions_(citizenID);
+  writeAudit_(citizenID, 'EMPLOYEE', 'FIRST_PASSWORD_RECOVERY_HR', citizenID, '', 'First password recovery completed after HR identity verification');
+  return { success: true, message: 'PASSWORD_RESET' };
+}
+
+function adminVerifyEmailChange_(body) {
+  const session = requireAdminSession_(body.token);
+  if (!session) return { success: false, error: 'UNAUTHORIZED' };
+  const citizenID = normalizeCitizenID_(body.citizenID);
+  const email = normalizeEmail_(body.email);
+  const employee = findEmployeeByCitizenID_(citizenID);
+  if (!employee || !employee.active) return { success: false, error: 'EMPLOYEE_NOT_FOUND' };
+  if (!validEmail_(email) || findEmailOwner_(email, citizenID)) return { success: false, error: 'EMAIL_INVALID_OR_USED' };
+  const lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    if (findEmailOwner_(email, citizenID)) return { success: false, error: 'EMAIL_INVALID_OR_USED' };
+    setEmployeeEmail_(citizenID, email, true);
+  } finally { lock.releaseLock(); }
+  writeAudit_(session.username, 'ADMIN', 'HR_EMAIL_CHANGE_VERIFIED', citizenID, '', 'HR verified identity and updated employee Gmail');
+  return { success: true };
+}
+
+function adminEmailReport_(body) {
+  const session = requireAdminSession_(body.token);
+  if (!session) return { success: false, error: 'UNAUTHORIZED' };
+  const employees = readEmployees_();
+  const report = employees.map(function(e) { return { employeeCode:e.employeeCode, fullName:e.fullName, citizenID:e.citizenID, department:e.department, active:e.active, email:e.email, emailVerified:e.emailVerified }; });
+  const summary = { total: report.length, verified: report.filter(function(e){return e.emailVerified;}).length, unregistered: report.filter(function(e){return !e.email;}).length, unverified: report.filter(function(e){return !!e.email && !e.emailVerified;}).length };
+  writeAudit_(session.username, 'ADMIN', 'VIEW_EMAIL_REPORT', '', '', 'Admin viewed Gmail verification report');
+  return { success: true, summary: summary, employees: report };
+}
 
 function normalizePhoneNumber_(value) {
   if (value === null || value === undefined || value === '') return '';
@@ -1552,7 +1851,10 @@ function employeeFromRow_(row, rowNumber) {
       row[9] === true ||
       String(row[9]).toLowerCase() === 'true',
     updatedAt: String(row[10] || ''),
-    phoneNumber: normalizePhoneNumber_(row[11])
+    phoneNumber: normalizePhoneNumber_(row[11]),
+    email: normalizeEmail_(row[12]),
+    emailVerified: row[13] === true || String(row[13]).toLowerCase() === 'true',
+    emailUpdatedAt: String(row[14] || '')
   };
 }
 
@@ -1589,7 +1891,10 @@ function readEmployees_() {
       active:
         row[9] === true ||
         String(row[9]).toLowerCase() === 'true',
-      updatedAt: String(row[10] || '')
+      updatedAt: String(row[10] || ''),
+      email: normalizeEmail_(row[12]),
+      emailVerified: row[13] === true || String(row[13]).toLowerCase() === 'true',
+      emailUpdatedAt: String(row[14] || '')
     };
   });
 }
